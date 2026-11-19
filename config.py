@@ -10,6 +10,7 @@ DATASET_FILE = "dataset_hybrid_bbri_final.csv"
 SEQ_LENGTH = 5
 TARGET_COL = "Close"
 DATE_COL = "Date"
+THRESHOLD = 0.5
 
 FITUR_BASELINE = ["Close", "High", "Low", "Open", "Volume"]
 FITUR_HYBRID = FITUR_BASELINE + ["news_count", "sentiment_score"]

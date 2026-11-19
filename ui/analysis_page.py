@@ -2,33 +2,81 @@ import streamlit as st
 
 from config import DATE_COL, HYPERPARAMETER, MODELS
 from core.data_loader import info_kekosongan_berita, load_dataset
-from core.evaluation import evaluasi_model, ringkasan_sentimen, tanggal_pengujian
-from ui.charts import grafik_prediksi, grafik_sentimen
-from ui.formatting import fmt_persen, fmt_rp, fmt_tanggal
+from core.evaluation import evaluasi_model, ringkasan_sentimen
+from ui.charts import grafik_prediksi_klasifikasi, grafik_sentimen
+from ui.formatting import fmt_persen, fmt_tanggal
 
 
-def _kartu_konfigurasi():
-    for kolom, (nama, nilai) in zip(st.columns(2), HYPERPARAMETER.items()):
-        with kolom:
+def _tampilkan_konfigurasi_model(inline=False):
+    st.subheader("Konfigurasi model")
+    if inline:
+        cols = st.columns(4)
+        for col, (nama, nilai) in zip(cols, HYPERPARAMETER.items()):
+            with col:
+                with st.container(border=True):
+                    st.metric(nama, nilai)
+    else:
+        c1, c2 = st.columns(2)
+        items = list(HYPERPARAMETER.items())
+        with c1:
             with st.container(border=True):
-                st.metric(nama, nilai)
-    kolom3, kolom4 = st.columns(2)
-    sisa = list(HYPERPARAMETER.items())[2:]
-    for kolom, (nama, nilai) in zip((kolom3, kolom4), sisa):
-        with kolom:
+                st.metric(items[0][0], items[0][1])
             with st.container(border=True):
-                st.metric(nama, nilai)
+                st.metric(items[2][0], items[2][1])
+        with c2:
+            with st.container(border=True):
+                st.metric(items[1][0], items[1][1])
+            with st.container(border=True):
+                st.metric(items[3][0], items[3][1])
 
 
-def _tabel_rincian(df_periode, y_pred):
-    tabel = df_periode[[DATE_COL, "Close", "sentiment_score", "news_count"]].copy()
-    tabel["Prediksi"] = y_pred
+def _tampilkan_metrik_klasifikasi(metrik: dict):
+    st.subheader("Metrik evaluasi")
+    c1, c2 = st.columns(2)
+    with c1:
+        with st.container(border=True):
+            st.metric("Akurasi", fmt_persen(metrik["Akurasi"]))
+        with st.container(border=True):
+            st.metric("Recall", fmt_persen(metrik["Recall"]))
+    with c2:
+        with st.container(border=True):
+            st.metric("Presisi", fmt_persen(metrik["Presisi"]))
+        with st.container(border=True):
+            st.metric("F1-Score", fmt_persen(metrik["F1-Score"]))
+
+
+def _tampilkan_confusion_matrix(metrik: dict):
+    st.subheader("Confusion matrix")
+    c1, c2 = st.columns(2)
+    with c1:
+        with st.container(border=True):
+            st.metric("TP (True Positive)", metrik["TP"])
+            st.caption("Aktual: Naik, Pred: Naik")
+        with st.container(border=True):
+            st.metric("FP (False Positive)", metrik["FP"])
+            st.caption("Aktual: Turun, Pred: Naik")
+    with c2:
+        with st.container(border=True):
+            st.metric("FN (False Negative)", metrik["FN"])
+            st.caption("Aktual: Naik, Pred: Turun")
+        with st.container(border=True):
+            st.metric("TN (True Negative)", metrik["TN"])
+            st.caption("Aktual: Turun, Pred: Turun")
+    st.caption("Baris: aktual | Kolom: prediksi | Threshold 0,5")
+
+
+def _tabel_rincian_harian(df_uji):
+    tabel = df_uji[[DATE_COL, "Close", "Pred_Status", "sentiment_score", "news_count"]].copy()
+    tabel["Prediksi"] = tabel["Pred_Status"].map({1: "Naik (1)", 0: "Turun/Tetap (0)"})
     tabel = tabel.rename(columns={
-        DATE_COL: "Tanggal", "Close": "Close (Rp)",
-        "sentiment_score": "Sentimen", "news_count": "Berita",
+        DATE_COL: "Tanggal",
+        "Close": "Close (Rp)",
+        "sentiment_score": "Sentimen",
+        "news_count": "Berita",
     })
     tabel = tabel[["Tanggal", "Close (Rp)", "Prediksi", "Sentimen", "Berita"]]
     tabel = tabel.sort_values("Tanggal", ascending=False)
+
     st.dataframe(
         tabel,
         hide_index=True,
@@ -36,101 +84,75 @@ def _tabel_rincian(df_periode, y_pred):
         column_config={
             "Tanggal": st.column_config.DateColumn("Tanggal", format="DD MMM YYYY"),
             "Close (Rp)": st.column_config.NumberColumn("Close (Rp)", format="Rp %,.0f"),
-            "Prediksi": st.column_config.NumberColumn("Prediksi (Rp)", format="Rp %,.2f"),
+            "Prediksi": st.column_config.TextColumn("Prediksi"),
             "Sentimen": st.column_config.NumberColumn("Sentimen", format="%.2f"),
             "Berita": st.column_config.NumberColumn("Berita", format="%d"),
         },
     )
-    st.caption(f"Menampilkan seluruh {len(tabel)} data, gulir tabel untuk melihat lainnya.")
+    st.caption("Dapat diurutkan dan diunduh (CSV)")
 
 
 def _tampilkan_baseline():
     cfg = MODELS["baseline"]
     hasil = evaluasi_model("baseline")
-    tanggal = tanggal_pengujian(hasil["y_true"])
+    df_uji = hasil["df_uji"]
 
-    kiri, kanan = st.columns([2, 1])
+    kiri, kanan = st.columns([1.6, 1])
     with kiri:
-        st.subheader("Grafik aktual vs prediksi (data testing)")
+        st.subheader("Grafik harga Close vs prediksi (data testing)")
         st.plotly_chart(
-            grafik_prediksi(hasil["y_true"], hasil["y_pred"], cfg["label"], tanggal),
+            grafik_prediksi_klasifikasi(df_uji, cfg["label"]),
             key="grafik_baseline",
+            use_container_width=True,
         )
-        st.subheader("Konfigurasi model")
-        for kolom, (nama, nilai) in zip(st.columns(4), HYPERPARAMETER.items()):
-            with kolom:
-                with st.container(border=True):
-                    st.metric(nama, nilai)
+        _tampilkan_konfigurasi_model(inline=True)
         st.caption(f"Fitur masukan ({len(cfg['features'])}): {', '.join(cfg['features'])}")
 
     with kanan:
-        st.subheader("Metrik evaluasi")
-        for nama, teks in (
-            ("MAE", fmt_rp(hasil["metrik"]["MAE"])),
-            ("RMSE", fmt_rp(hasil["metrik"]["RMSE"])),
-            ("MAPE", fmt_persen(hasil["metrik"]["MAPE"])),
-        ):
-            with st.container(border=True):
-                st.metric(nama, teks)
+        _tampilkan_metrik_klasifikasi(hasil["metrik"])
+        _tampilkan_confusion_matrix(hasil["metrik"])
 
 
 def _tampilkan_hybrid():
     cfg = MODELS["hybrid"]
     hasil = evaluasi_model("hybrid")
-    tanggal = tanggal_pengujian(hasil["y_true"])
+    df_uji = hasil["df_uji"]
     info_kosong = info_kekosongan_berita()
 
-    df = load_dataset()
-    df_periode = df.tail(len(hasil["y_true"])).reset_index(drop=True)
-
-    kiri, kanan = st.columns([1.6, 1])
+    kiri, kanan = st.columns([1.5, 1.1])
 
     with kiri:
-        st.subheader("Grafik harga aktual vs prediksi")
+        st.subheader("Grafik harga Close vs prediksi")
         st.plotly_chart(
-            grafik_prediksi(hasil["y_true"], hasil["y_pred"], cfg["label"], tanggal),
+            grafik_prediksi_klasifikasi(df_uji, cfg["label"]),
             key="grafik_hybrid",
+            use_container_width=True,
         )
         st.subheader("Rincian data harian")
-        _tabel_rincian(df_periode, hasil["y_pred"])
+        _tabel_rincian_harian(df_uji)
 
     with kanan:
-        st.subheader("Konfigurasi model")
-        _kartu_konfigurasi()
-
-        st.subheader("Metrik evaluasi")
-        m1, m2, m3 = st.columns(3)
-        for kolom, (nama, teks) in zip(
-            (m1, m2, m3),
-            (
-                ("MAE", fmt_rp(hasil["metrik"]["MAE"])),
-                ("RMSE", fmt_rp(hasil["metrik"]["RMSE"])),
-                ("MAPE", fmt_persen(hasil["metrik"]["MAPE"])),
-            ),
-        ):
-            with kolom:
-                with st.container(border=True):
-                    st.metric(nama, teks)
+        _tampilkan_konfigurasi_model(inline=False)
+        _tampilkan_metrik_klasifikasi(hasil["metrik"])
+        _tampilkan_confusion_matrix(hasil["metrik"])
 
         st.subheader("Sentimen berita (periode data testing)")
-        ringkas = ringkasan_sentimen(df_periode)
+        ringkas = ringkasan_sentimen(df_uji)
         p1, p2, p3 = st.columns(3)
-        for kolom, (nama, nilai) in zip(
-            (p1, p2, p3),
-            (
-                ("Positif", ringkas["positif"]),
-                ("Netral", ringkas["netral"]),
-                ("Negatif", ringkas["negatif"]),
-            ),
-        ):
-            with kolom:
-                with st.container(border=True):
-                    st.metric(nama, fmt_persen(nilai))
+        with p1:
+            with st.container(border=True):
+                st.metric("Positif", fmt_persen(ringkas["positif"]))
+        with p2:
+            with st.container(border=True):
+                st.metric("Netral", fmt_persen(ringkas["netral"]))
+        with p3:
+            with st.container(border=True):
+                st.metric("Negatif", fmt_persen(ringkas["negatif"]))
+
         st.plotly_chart(
-            grafik_sentimen(
-                df_periode[DATE_COL], df_periode["sentiment_score"], df_periode["news_count"],
-            ),
+            grafik_sentimen(df_uji[DATE_COL], df_uji["sentiment_score"], df_uji["news_count"]),
             key="grafik_sentimen",
+            use_container_width=True,
         )
         st.caption(
             f"Data sentimen tersedia sampai {fmt_tanggal(info_kosong['tanggal_berita_terakhir'])}, "

@@ -1,71 +1,93 @@
 import numpy as np
+import pandas as pd
 import streamlit as st
 from sklearn.metrics import (
-    mean_absolute_error, mean_absolute_percentage_error, mean_squared_error,
+    accuracy_score, confusion_matrix, f1_score, precision_score, recall_score,
 )
 
-from config import DATE_COL, TARGET_COL
+from config import DATE_COL, TARGET_COL, THRESHOLD
 from core.data_loader import (
-    load_dataset, load_feature_columns, load_keras_model,
-    load_scaler, load_test_sequences,
+    load_dataset, load_feature_columns, load_keras_model, load_scaler,
+    load_test_sequences,
 )
 
 
-def inverse_close(values, scaler, columns) -> np.ndarray:
-    close_idx = columns.index(TARGET_COL)
-    values = np.asarray(values).reshape(-1)
-    dummy = np.zeros((len(values), scaler.n_features_in_))
-    dummy[:, close_idx] = values
-    return scaler.inverse_transform(dummy)[:, close_idx]
+def hitung_metrik_klasifikasi(y_true, y_pred) -> dict:
+    cm = confusion_matrix(y_true, y_pred, labels=[0, 1])
+    tn, fp, fn, tp = cm.ravel()
+    acc = float(accuracy_score(y_true, y_pred) * 100)
+    prec = float(precision_score(y_true, y_pred, zero_division=0) * 100)
+    rec = float(recall_score(y_true, y_pred, zero_division=0) * 100)
+    f1 = float(f1_score(y_true, y_pred, zero_division=0) * 100)
 
-
-def hitung_metrik(y_true, y_pred) -> dict:
     return {
-        "MAE": float(mean_absolute_error(y_true, y_pred)),
-        "RMSE": float(np.sqrt(mean_squared_error(y_true, y_pred))),
-        "MAPE": float(mean_absolute_percentage_error(y_true, y_pred) * 100),
+        "Akurasi": acc,
+        "Presisi": prec,
+        "Recall": rec,
+        "F1-Score": f1,
+        "TP": int(tp),
+        "TN": int(tn),
+        "FP": int(fp),
+        "FN": int(fn),
+        "cm": cm,
     }
 
 
-@st.cache_data(show_spinner="Menghitung prediksi data testing...")
+@st.cache_data(show_spinner="Menghitung evaluasi klasifikasi data testing...")
 def evaluasi_model(model_key: str) -> dict:
     model = load_keras_model(model_key)
-    scaler = load_scaler()
-    columns = load_feature_columns()
     X_test, y_test = load_test_sequences(model_key)
 
-    pred_scaled = model.predict(X_test, verbose=0)
-    y_pred = inverse_close(pred_scaled, scaler, columns)
-    y_true = inverse_close(y_test, scaler, columns)
+    pred_prob = model.predict(X_test, verbose=0).ravel()
 
-    return {"y_true": y_true, "y_pred": y_pred, "metrik": hitung_metrik(y_true, y_pred)}
+    # Pastikan target biner (0 = Turun/Tetap, 1 = Naik)
+    # Jika file numpy target masih data regresi lama, hitung otomatis dari perubahan harga Close
+    if set(np.unique(y_test)).issubset({0, 1, 0.0, 1.0}):
+        y_true = y_test.astype(int)
+    else:
+        df = load_dataset()
+        tail_close = df[TARGET_COL].tail(len(y_test) + 1).values
+        y_true = (tail_close[1:] > tail_close[:-1]).astype(int)
 
+    # Klasifikasi status berdasarkan threshold
+    y_pred = (pred_prob >= THRESHOLD).astype(int)
+    metrik = hitung_metrik_klasifikasi(y_true, y_pred)
 
-def tanggal_pengujian(y_true):
     df = load_dataset()
-    tail = df.tail(len(y_true))
-    if np.allclose(tail[TARGET_COL].to_numpy(), y_true, rtol=1e-4, atol=1e-2):
-        return tail[DATE_COL].reset_index(drop=True)
-    return None
+    df_uji = df.tail(len(y_true)).copy().reset_index(drop=True)
+    df_uji["Aktual_Status"] = y_true
+    df_uji["Pred_Prob"] = pred_prob
+    df_uji["Pred_Status"] = y_pred
+    df_uji["Pred_Benar"] = (y_true == y_pred)
+
+    return {
+        "y_true": y_true,
+        "pred_prob": pred_prob,
+        "y_pred": y_pred,
+        "metrik": metrik,
+        "df_uji": df_uji,
+    }
 
 
 def model_terbaik(metrik_base: dict, metrik_hybrid: dict) -> dict:
+    # Metrik klasifikasi: semakin tinggi semakin baik
+    kategori = ["Akurasi", "Presisi", "Recall", "F1-Score"]
     return {
-        k: ("Hybrid" if metrik_hybrid[k] < metrik_base[k] else "Baseline")
-        for k in metrik_base
+        k: ("Hybrid" if metrik_hybrid[k] >= metrik_base[k] else "Baseline")
+        for k in kategori
     }
 
 
-def sentimen_meningkatkan_akurasi(metrik_base: dict, metrik_hybrid: dict) -> bool:
+def sentimen_meningkatkan_performa(metrik_base: dict, metrik_hybrid: dict) -> bool:
     return (
-        metrik_hybrid["MAE"] < metrik_base["MAE"]
-        and metrik_hybrid["RMSE"] < metrik_base["RMSE"]
+        metrik_hybrid["Recall"] > metrik_base["Recall"]
+        or metrik_hybrid["F1-Score"] > metrik_base["F1-Score"]
     )
 
 
 def ringkasan_sentimen(df_periode) -> dict:
     s = df_periode["sentiment_score"]
-    total = len(s)
+    total = len(s) if len(s) > 0 else 1
     return {
         "positif": float((s > 0).sum()) / total * 100,
         "netral": float((s == 0).sum()) / total * 100,

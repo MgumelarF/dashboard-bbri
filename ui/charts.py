@@ -1,57 +1,145 @@
 import numpy as np
+import pandas as pd
 import plotly.graph_objects as go
 
-WARNA = {"aktual": "#0051FF", "baseline": "#DC2626", "hybrid": "#16A34A"}
+WARNA = {
+    "harga": "#1E3A8A",       # Biru tua untuk harga Close
+    "benar": "#16A34A",       # Hijau untuk prediksi benar
+    "salah": "#DC2626",       # Merah untuk prediksi salah
+    "baseline": "#EA580C",    # Oranye untuk baseline
+    "hybrid": "#2563EB",      # Biru terang untuk hybrid
+}
 
 
-def _sumbu_x(n, tanggal):
-    if tanggal is not None:
-        return tanggal, "Tanggal"
-    return np.arange(1, n + 1), "Hari ke- (data testing)"
+def grafik_prediksi_klasifikasi(df_uji: pd.DataFrame, label_model: str):
+    """
+    Grafik harga Close data uji dengan penanda (marker) prediksi benar vs salah.
+    """
+    fig = go.Figure()
 
+    # 1. Garis Harga Penutupan (Close)
+    fig.add_trace(go.Scatter(
+        x=df_uji["Date"],
+        y=df_uji["Close"],
+        mode="lines",
+        name="Harga Close Aktual",
+        line=dict(color=WARNA["harga"], width=2),
+        hoverinfo="skip",
+    ))
 
-def _layout(fig, judul_x):
+    # 2. Penanda Prediksi Benar
+    df_benar = df_uji[df_uji["Pred_Benar"]]
+    if not df_benar.empty:
+        fig.add_trace(go.Scatter(
+            x=df_benar["Date"],
+            y=df_benar["Close"],
+            mode="markers",
+            name=f"Prediksi Benar ({len(df_benar)})",
+            marker=dict(symbol="circle", size=7, color=WARNA["benar"], opacity=0.85),
+            customdata=np.stack([
+                df_benar["Aktual_Status"].map({1: "Naik", 0: "Turun/Tetap"}),
+                df_benar["Pred_Status"].map({1: "Naik", 0: "Turun/Tetap"}),
+                df_benar["Pred_Prob"] * 100,
+            ], axis=-1),
+            hovertemplate=(
+                "<b>%{x|%d %b %Y}</b><br>"
+                "Close: Rp %{y:,.0f}<br>"
+                "Aktual: %{customdata[0]}<br>"
+                f"Prediksi {label_model}: %{{customdata[1]}} (%{{customdata[2]:.1f}}%)<br>"
+                "<span style='color:green;'><b>[BENAR] Prediksi Tepat</b></span><extra></extra>"
+            ),
+        ))
+
+    # 3. Penanda Prediksi Salah
+    df_salah = df_uji[~df_uji["Pred_Benar"]]
+    if not df_salah.empty:
+        fig.add_trace(go.Scatter(
+            x=df_salah["Date"],
+            y=df_salah["Close"],
+            mode="markers",
+            name=f"Prediksi Salah ({len(df_salah)})",
+            marker=dict(symbol="x", size=8, color=WARNA["salah"], line=dict(width=2, color=WARNA["salah"])),
+            customdata=np.stack([
+                df_salah["Aktual_Status"].map({1: "Naik", 0: "Turun/Tetap"}),
+                df_salah["Pred_Status"].map({1: "Naik", 0: "Turun/Tetap"}),
+                df_salah["Pred_Prob"] * 100,
+            ], axis=-1),
+            hovertemplate=(
+                "<b>%{x|%d %b %Y}</b><br>"
+                "Close: Rp %{y:,.0f}<br>"
+                "Aktual: %{customdata[0]}<br>"
+                f"Prediksi {label_model}: %{{customdata[1]}} (%{{customdata[2]:.1f}}%)<br>"
+                "<span style='color:red;'><b>[SALAH] Prediksi Meleset</b></span><extra></extra>"
+            ),
+        ))
+
     fig.update_layout(
         height=380,
         margin=dict(l=10, r=10, t=10, b=10),
-        xaxis_title=judul_x,
-        yaxis_title="Harga penutupan (Rp)",
+        xaxis=dict(
+            title="Tanggal Perdagangan",
+            rangeslider=dict(visible=True, thickness=0.08),
+            type="date",
+        ),
+        yaxis=dict(title="Harga Penutupan (Rp)"),
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
-        hovermode="x unified",
+        hovermode="closest",
     )
     return fig
 
 
-def grafik_prediksi(y_true, y_pred, label, tanggal=None):
-    x, judul_x = _sumbu_x(len(y_true), tanggal)
+def grafik_gabungan_sinyal(df_base: pd.DataFrame, df_hyb: pd.DataFrame):
+    """
+    Grafik harga Close data uji membandingkan sinyal prediksi Baseline vs Hybrid.
+    """
     fig = go.Figure()
-    fig.add_trace(go.Scatter(
-        x=x, y=y_true, name="Harga aktual",
-        line=dict(color=WARNA["aktual"], width=2),
-    ))
-    fig.add_trace(go.Scatter(
-        x=x, y=y_pred, name=f"Prediksi {label}",
-        line=dict(color=WARNA[label.lower()], width=2, dash="dash"),
-    ))
-    return _layout(fig, judul_x)
 
+    # Garis Harga Aktual
+    fig.add_trace(go.Scatter(
+        x=df_base["Date"],
+        y=df_base["Close"],
+        mode="lines",
+        name="Harga Close Aktual",
+        line=dict(color=WARNA["harga"], width=2.5),
+    ))
 
-def grafik_gabungan(y_true, pred_base, pred_hybrid, tanggal=None):
-    x, judul_x = _sumbu_x(len(y_true), tanggal)
-    fig = go.Figure()
+    # Sinyal Beli (Prediksi Naik) Baseline
+    base_up = df_base[df_base["Pred_Status"] == 1]
     fig.add_trace(go.Scatter(
-        x=x, y=y_true, name="Harga aktual",
-        line=dict(color=WARNA["aktual"], width=2),
+        x=base_up["Date"],
+        y=base_up["Close"],
+        mode="markers",
+        name=f"Sinyal Naik Baseline ({len(base_up)})",
+        marker=dict(symbol="triangle-up", size=8, color=WARNA["baseline"]),
+        hovertemplate="Baseline: Sinyal NAIK (P: %{customdata:.1f}%)<extra></extra>",
+        customdata=base_up["Pred_Prob"] * 100,
     ))
+
+    # Sinyal Beli (Prediksi Naik) Hybrid
+    hyb_up = df_hyb[df_hyb["Pred_Status"] == 1]
     fig.add_trace(go.Scatter(
-        x=x, y=pred_base, name="Prediksi baseline",
-        line=dict(color=WARNA["baseline"], width=2, dash="dash"),
+        x=hyb_up["Date"],
+        y=hyb_up["Close"],
+        mode="markers",
+        name=f"Sinyal Naik Hybrid ({len(hyb_up)})",
+        marker=dict(symbol="circle-open", size=10, line=dict(width=2, color=WARNA["hybrid"])),
+        hovertemplate="Hybrid: Sinyal NAIK (P: %{customdata:.1f}%)<extra></extra>",
+        customdata=hyb_up["Pred_Prob"] * 100,
     ))
-    fig.add_trace(go.Scatter(
-        x=x, y=pred_hybrid, name="Prediksi hybrid",
-        line=dict(color=WARNA["hybrid"], width=2, dash="dot"),
-    ))
-    return _layout(fig, judul_x)
+
+    fig.update_layout(
+        height=380,
+        margin=dict(l=10, r=10, t=10, b=10),
+        xaxis=dict(
+            title="Tanggal Perdagangan",
+            rangeslider=dict(visible=True, thickness=0.08),
+            type="date",
+        ),
+        yaxis=dict(title="Harga Penutupan (Rp)"),
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
+        hovermode="closest",
+    )
+    return fig
 
 
 def grafik_sentimen(tanggal, sentiment_score, news_count):
