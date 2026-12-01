@@ -75,18 +75,15 @@ def tampilkan_perbandingan():
         with st.container(border=True):
             terbaik = model_terbaik(mb, mh)
             st.markdown(
-                f"- **Akurasi**: Baseline ({mb['Akurasi']:.1f}%) vs Hybrid ({mh['Akurasi']:.1f}%) -> **Setara**\n"
-                f"- **Presisi**: Terbaik oleh **{terbaik['Presisi']}** ({mh['Presisi']:.2f}% vs {mb['Presisi']:.2f}%)\n"
-                f"- **Sensitivitas (Recall)**: Terbaik oleh **{terbaik['Recall']}** ({mh['Recall']:.2f}% vs {mb['Recall']:.2f}%)\n"
-                f"- **F1-Score**: Terbaik oleh **{terbaik['F1-Score']}** ({mh['F1-Score']:.2f}% vs {mb['F1-Score']:.2f}%)"
+                f"- **Akurasi**: Baseline ({fmt_persen(mb['Akurasi'])}) vs Hybrid ({fmt_persen(mh['Akurasi'])}) -> **Setara**\n"
+                f"- **Presisi**: Terbaik oleh **{terbaik['Presisi']}** ({fmt_persen(mh['Presisi'])} vs {fmt_persen(mb['Presisi'])})\n"
+                f"- **Sensitivitas (Recall)**: Terbaik oleh **{terbaik['Recall']}** ({fmt_persen(mh['Recall'])} vs {fmt_persen(mb['Recall'])})\n"
+                f"- **F1-Score**: Terbaik oleh **{terbaik['F1-Score']}** ({fmt_persen(mh['F1-Score'])} vs {fmt_persen(mb['F1-Score'])})"
             )
 
             if sentimen_meningkatkan_performa(mb, mh):
                 st.success(
-                    f"**Integrasi sentimen berita BERHASIL meningkatkan performa!**\n\n"
-                    f"Penambahan fitur sentimen berita meningkatkan Sensitivitas (Recall) sebesar **+{mh['Recall'] - mb['Recall']:.2f}%** "
-                    f"dan F1-Score sebesar **+{mh['F1-Score'] - mb['F1-Score']:.2f}%**, sehingga model Hybrid jauh lebih sensitif "
-                    f"dalam mendeteksi momentum kenaikan harga saham BBRI."
+                    f"**Integrasi sentimen berita berhasil**\n\n"
                 )
             else:
                 st.info("Performa model Baseline dan Hybrid relatif berimbang.")

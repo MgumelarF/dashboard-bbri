@@ -18,11 +18,11 @@ def tampilkan_prediksi_harian():
     st.markdown("---")
     cols_step = st.columns(5)
     steps = [
-        "**1. Ambil window 5x7**",
-        "**2. Normalisasi (scaler)**",
-        "**3. Tensor (1, 5, 7)**",
-        "**4. Inferensi Bi-LSTM**",
-        "**5. Threshold 0,5**",
+        "1. Ambil window 5x7",
+        "2. Normalisasi (scaler)",
+        "3. Tensor (1, 5, 7)",
+        "4. Inferensi Bi-LSTM",
+        "5. Threshold 0,5",
     ]
     for col, step_text in zip(cols_step, steps):
         with col:
@@ -74,9 +74,9 @@ def tampilkan_prediksi_harian():
         # Bar Probabilitas P(Naik) & Garis Threshold 0.5
         with st.container(border=True):
             p_naik = pred_hyb["prob_naik"]
-            st.markdown(f"**Probabilitas P(Naik): {p_naik * 100:.2f}%**")
+            st.markdown(f"**Probabilitas P(Naik): {fmt_persen(p_naik * 100)}**")
             st.progress(float(min(max(p_naik, 0.0), 1.0)))
-            st.caption(f"Ambang batas (*threshold*): {THRESHOLD * 100:.0f}% (garis putus-putus)")
+            st.caption(f"Ambang batas (*threshold*): {THRESHOLD * 100:.0f}%")
 
         # Tingkat Keyakinan (Confidence)
         with st.container(border=True):
@@ -92,12 +92,12 @@ def tampilkan_prediksi_harian():
         with st.container(border=True):
             st.markdown("#### Baseline")
             st.markdown(f"**Status:** {pred_base['status']}")
-            st.markdown(f"**Probabilitas P(Naik):** {pred_base['prob_naik'] * 100:.2f}%")
-            st.caption(f"Tingkat keyakinan: {pred_base['confidence'] * 100:.2f}%")
+            st.markdown(f"**Probabilitas P(Naik):** {fmt_persen(pred_base['prob_naik'] * 100)}")
+            st.caption(f"Tingkat keyakinan: {fmt_persen(pred_base['confidence'] * 100)}")
 
     with c_hyb:
         with st.container(border=True):
             st.markdown("#### Hybrid")
             st.markdown(f"**Status:** {pred_hyb['status']}")
-            st.markdown(f"**Probabilitas P(Naik):** {pred_hyb['prob_naik'] * 100:.2f}%")
-            st.caption(f"Tingkat keyakinan: {pred_hyb['confidence'] * 100:.2f}%")
+            st.markdown(f"**Probabilitas P(Naik):** {fmt_persen(pred_hyb['prob_naik'] * 100)}")
+            st.caption(f"Tingkat keyakinan: {fmt_persen(pred_hyb['confidence'] * 100)}")

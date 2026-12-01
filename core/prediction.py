@@ -30,7 +30,7 @@ def prediksi_hari_berikutnya(model_key: str) -> dict:
     prob_naik = float(np.clip(prob_raw, 0.0, 1.0))
 
     is_naik = prob_naik >= THRESHOLD
-    status = "NAIK (Bullish)" if is_naik else "TURUN / TETAP (Bearish)"
+    status = "NAIK" if is_naik else "TURUN / TETAP"
     confidence = prob_naik if is_naik else (1.0 - prob_naik)
 
     return {

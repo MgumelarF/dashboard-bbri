@@ -34,6 +34,6 @@ st.divider()
 kiri, kanan = st.columns([3, 1])
 kiri.caption(
     f"BBRI.JK, {fmt_tanggal(df[DATE_COL].min())} sampai "
-    f"{fmt_tanggal(df[DATE_COL].max())} · Hasil prediksi merupakan bahan pertimbangan, bukan jaminan hasil investasi"
+    f"{fmt_tanggal(df[DATE_COL].max())} · Hasil prediksi merupakan bahan pertimbangan"
 )
 kanan.caption("© 2026 Muhammad Gumelar Fajari")
