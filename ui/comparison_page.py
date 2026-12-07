@@ -26,7 +26,11 @@ def tampilkan_perbandingan():
                     f"{nama}",
                     fmt_persen(mh[nama]),
                     delta=f"{selisih:+.2f}%",
-                    delta_color="normal" if selisih >= 0 else "inverse",
+                    delta_color=(
+                        "off" if abs(selisih) < 0.005
+                        else "normal" if selisih > 0
+                        else "inverse"
+                    ),
                 )
                 st.caption(f"Baseline: {fmt_persen(mb[nama])} | Hybrid: {fmt_persen(mh[nama])}")
 
@@ -81,12 +85,19 @@ def tampilkan_perbandingan():
                 f"- **F1-Score**: Terbaik oleh **{terbaik['F1-Score']}** ({fmt_persen(mh['F1-Score'])} vs {fmt_persen(mb['F1-Score'])})"
             )
 
-            if sentimen_meningkatkan_performa(mb, mh):
+            selisih_akurasi = mh["Akurasi"] - mb["Akurasi"]
+            if selisih_akurasi > 0:
                 st.success(
-                    f"**Integrasi sentimen berita berhasil**\n\n"
+                    f"**Integrasi sentimen berita meningkatkan akurasi** "
+                    f"sebesar {selisih_akurasi:.2f} poin persentase."
                 )
             else:
-                st.info("Performa model Baseline dan Hybrid relatif berimbang.")
+                st.info(
+                    f"**Integrasi sentimen berita tidak meningkatkan akurasi** "
+                    f"({fmt_persen(mb['Akurasi'])} vs {fmt_persen(mh['Akurasi'])}). "
+                    f"Perubahan Recall dan F1-Score hanya mencerminkan "
+                    f"pergeseran prediksi ke kelas Naik."
+                )
 
     st.subheader("Tabel prediksi harian data uji")
     df_tabel = df_hyb[[DATE_COL, "Close", "Aktual_Status", "Pred_Status", "sentiment_score"]].copy()
